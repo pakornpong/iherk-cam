@@ -27,7 +27,7 @@ enum RetroBarControl: String, CaseIterable, Identifiable {
 
 /// What a dial/knob click does in the app.
 enum RetroBarFunction: String, CaseIterable, Identifiable {
-    case zoom, ev, shutterSpeed, iso, focus, whiteBalance, filter, aspect, none
+    case zoom, ev, aperture, shutterSpeed, iso, focus, whiteBalance, filter, aspect, none
 
     var id: String { rawValue }
 
@@ -35,6 +35,7 @@ enum RetroBarFunction: String, CaseIterable, Identifiable {
         switch self {
         case .zoom: "Zoom"
         case .ev: "EV"
+        case .aperture: "Aperture"
         case .shutterSpeed: "Shutter Speed"
         case .iso: "ISO"
         case .focus: "Focus"

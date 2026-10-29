@@ -19,6 +19,7 @@ nonisolated struct ExposureReadout: Equatable, Sendable {
     var lensPosition: Float = 0.5
     var temperature: Float = 5500
     var bias: Float = 0
+    var aperture: Float = 1.8
 }
 
 nonisolated struct DeviceRanges: Equatable, Sendable {
@@ -27,6 +28,8 @@ nonisolated struct DeviceRanges: Equatable, Sendable {
     var bias: ClosedRange<Float> = -3...3
     var supportsManualFocus = true
     var supportsRAW = false
+    /// Selectable f-numbers. One entry (or none) means the aperture is fixed.
+    var apertureStops: [Float] = []
     /// Zoom limits and lens switch points, in displayed "×" units (1× = main camera).
     var minZoom: Double = 1
     var maxZoom: Double = 1
@@ -48,6 +51,8 @@ nonisolated struct ManualSettings: Equatable, Sendable {
     var focus: Float?
     var temperature: Float?
     var bias: Float = 0
+    /// f-number; nil = auto. Only used on cameras with a variable aperture (iOS 27+).
+    var aperture: Float?
 }
 
 nonisolated struct CapturedPhoto: @unchecked Sendable {
@@ -170,6 +175,7 @@ nonisolated final class CameraService: NSObject, @unchecked Sendable {
             bias: dev.minExposureTargetBias...dev.maxExposureTargetBias,
             supportsManualFocus: dev.isLockingFocusWithCustomLensPositionSupported,
             supportsRAW: !photoOutput.availableRawPhotoPixelFormatTypes.isEmpty,
+            apertureStops: Self.apertureStops(dev),
             minZoom: Double(dev.minAvailableVideoZoomFactor) * zoomMultiplier(dev),
             maxZoom: min(Double(dev.maxAvailableVideoZoomFactor) * zoomMultiplier(dev), Self.maxDisplayZoom),
             zoomPresets: zoomPresets(dev)
@@ -177,6 +183,14 @@ nonisolated final class CameraService: NSObject, @unchecked Sendable {
     }
 
     static let maxDisplayZoom = 15.0
+
+    private static func apertureStops(_ dev: AVCaptureDevice) -> [Float] {
+        if #available(iOS 27.0, *) {
+            let stops = dev.activeFormat.recommendedLensApertureStops
+            if !stops.isEmpty { return stops }
+        }
+        return [dev.lensAperture]
+    }
 
     /// Converts the device's `videoZoomFactor` into displayed "×" units.
     private func zoomMultiplier(_ dev: AVCaptureDevice) -> Double {
@@ -244,9 +258,13 @@ nonisolated final class CameraService: NSObject, @unchecked Sendable {
             guard let dev = device, (try? dev.lockForConfiguration()) != nil else { return }
             defer { dev.unlockForConfiguration() }
 
-            if manual.shutter == nil && manual.iso == nil {
+            let bias = manual.bias.clamped(to: dev.minExposureTargetBias...dev.maxExposureTargetBias)
+            if manual.shutter == nil && manual.iso == nil && manual.aperture == nil {
                 if dev.isExposureModeSupported(.continuousAutoExposure) { dev.exposureMode = .continuousAutoExposure }
-                dev.setExposureTargetBias(manual.bias.clamped(to: dev.minExposureTargetBias...dev.maxExposureTargetBias))
+                dev.setExposureTargetBias(bias)
+            } else if Self.applyApertureExposure(manual, to: dev) {
+                // Priority mode (A / S / ISO); the auto parameters still follow EV bias.
+                dev.setExposureTargetBias(bias)
             } else if dev.isExposureModeSupported(.custom) {
                 let format = dev.activeFormat
                 let currentSeconds = dev.exposureDuration.seconds
@@ -276,6 +294,29 @@ nonisolated final class CameraService: NSObject, @unchecked Sendable {
                 dev.whiteBalanceMode = .continuousAutoWhiteBalance
             }
         }
+    }
+
+    /// Variable-aperture cameras (iOS 27): lock whichever of aperture / shutter / ISO is manual and let
+    /// auto-exposure drive the rest ("priority" modes). Returns false when not applicable or unsupported.
+    private static func applyApertureExposure(_ manual: ManualSettings, to dev: AVCaptureDevice) -> Bool {
+        guard #available(iOS 27.0, *), apertureStops(dev).count > 1, dev.isExposureModeSupported(.custom) else { return false }
+        let format = dev.activeFormat
+        let aperture = manual.aperture.map { $0.clamped(to: format.minLensAperture...format.maxLensAperture) } ?? AVCaptureDevice.autoLensAperture
+        let duration = manual.shutter.map {
+            CMTime(seconds: $0.clamped(to: format.minExposureDuration.seconds...format.maxExposureDuration.seconds), preferredTimescale: 1_000_000)
+        } ?? AVCaptureDevice.autoExposureDuration
+        let iso = manual.iso.map { $0.clamped(to: format.minISO...format.maxISO) } ?? AVCaptureDevice.autoISO
+        if format.supportsExposureModeCustom(lensAperture: aperture, duration: duration, iso: iso) {
+            dev.setExposureModeCustom(lensAperture: aperture, duration: duration, iso: iso)
+            return true
+        }
+        // Combination not supported as a priority mode: lock everything, holding current values for the rest.
+        let fixedAperture = manual.aperture == nil ? AVCaptureDevice.currentLensAperture : aperture
+        let fixedDuration = manual.shutter == nil ? AVCaptureDevice.currentExposureDuration : duration
+        let fixedISO = manual.iso == nil ? AVCaptureDevice.currentISO : iso
+        guard format.supportsExposureModeCustom(lensAperture: fixedAperture, duration: fixedDuration, iso: fixedISO) else { return false }
+        dev.setExposureModeCustom(lensAperture: fixedAperture, duration: fixedDuration, iso: fixedISO)
+        return true
     }
 
     /// `point` is normalized (0...1) in the upright preview image.
@@ -431,7 +472,7 @@ extension CameraService: AVCaptureVideoDataOutputSampleBufferDelegate {
             let temp = dev.temperatureAndTintValues(for: dev.deviceWhiteBalanceGains).temperature
             onReadout?(ExposureReadout(
                 iso: dev.iso, shutter: dev.exposureDuration.seconds, lensPosition: dev.lensPosition,
-                temperature: temp, bias: dev.exposureTargetBias
+                temperature: temp, bias: dev.exposureTargetBias, aperture: dev.lensAperture
             ))
         }
     }

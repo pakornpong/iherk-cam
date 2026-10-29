@@ -17,13 +17,14 @@ enum ToolPanel: String, CaseIterable, Identifiable {
 }
 
 enum ManualParam: String, CaseIterable, Identifiable {
-    case ev, shutter, iso, focus, whiteBalance
+    case ev, aperture, shutter, iso, focus, whiteBalance
 
     var id: String { rawValue }
 
     var label: String {
         switch self {
         case .ev: "EV"
+        case .aperture: "A"
         case .shutter: "S"
         case .iso: "ISO"
         case .focus: "F"
@@ -188,6 +189,7 @@ enum ManualParam: String, CaseIterable, Identifiable {
     func isAuto(_ param: ManualParam) -> Bool {
         switch param {
         case .ev: manual.bias == 0
+        case .aperture: manual.aperture == nil
         case .shutter: manual.shutter == nil
         case .iso: manual.iso == nil
         case .focus: manual.focus == nil
@@ -198,6 +200,7 @@ enum ManualParam: String, CaseIterable, Identifiable {
     func setAuto(_ param: ManualParam) {
         switch param {
         case .ev: manual.bias = 0
+        case .aperture: manual.aperture = nil
         case .shutter: manual.shutter = nil
         case .iso: manual.iso = nil
         case .focus: manual.focus = nil
@@ -216,6 +219,10 @@ enum ManualParam: String, CaseIterable, Identifiable {
         switch param {
         case .ev:
             return Double((manual.bias - ranges.bias.lowerBound) / (ranges.bias.upperBound - ranges.bias.lowerBound))
+        case .aperture:
+            let stops = ranges.apertureStops
+            guard stops.count > 1 else { return 0 }
+            return Double(nearestApertureIndex) / Double(stops.count - 1)
         case .shutter:
             let stops = availableShutterStops
             let seconds = manual.shutter ?? readout.shutter
@@ -238,6 +245,10 @@ enum ManualParam: String, CaseIterable, Identifiable {
         case .ev:
             let raw = ranges.bias.lowerBound + Float(v) * (ranges.bias.upperBound - ranges.bias.lowerBound)
             manual.bias = (raw * 10).rounded() / 10
+        case .aperture:
+            let stops = ranges.apertureStops
+            guard stops.count > 1 else { return }
+            manual.aperture = stops[Int((v * Double(stops.count - 1)).rounded())]
         case .shutter:
             let stops = availableShutterStops
             manual.shutter = stops[Int((v * Double(stops.count - 1)).rounded())]
@@ -257,6 +268,8 @@ enum ManualParam: String, CaseIterable, Identifiable {
         switch param {
         case .ev:
             return manual.bias == 0 ? "±0" : String(format: "%+.1f", manual.bias)
+        case .aperture:
+            return String(format: "f/%.1f", manual.aperture ?? readout.aperture)
         case .shutter:
             return Self.formatShutter(manual.shutter ?? readout.shutter)
         case .iso:
@@ -266,6 +279,14 @@ enum ManualParam: String, CaseIterable, Identifiable {
         case .whiteBalance:
             return "\(Int((manual.temperature ?? readout.temperature) / 50) * 50)K"
         }
+    }
+
+    var hasVariableAperture: Bool { ranges.apertureStops.count > 1 }
+
+    private var nearestApertureIndex: Int {
+        let stops = ranges.apertureStops
+        let current = manual.aperture ?? readout.aperture
+        return stops.indices.min { abs(stops[$0] - current) < abs(stops[$1] - current) } ?? 0
     }
 
     static func formatZoom(_ zoom: Double) -> String {
@@ -321,6 +342,12 @@ enum ManualParam: String, CaseIterable, Identifiable {
             manual.bias = (((manual.bias * 10).rounded() + Float(step)) / 10).clamped(to: ranges.bias)
             service.apply(manual)
             showHUD("EV " + displayValue(.ev))
+        case .aperture:
+            guard hasVariableAperture else { showHUD("f/" + String(format: "%.1f", readout.aperture) + " (fixed)"); return }
+            let stops = ranges.apertureStops
+            manual.aperture = stops[(nearestApertureIndex + step).clamped(to: 0...(stops.count - 1))]
+            service.apply(manual)
+            showHUD(displayValue(.aperture))
         case .shutterSpeed:
             let stops = availableShutterStops
             let current = manual.shutter ?? readout.shutter

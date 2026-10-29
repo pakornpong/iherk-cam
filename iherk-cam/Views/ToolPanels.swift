@@ -29,10 +29,10 @@ struct GuidePanel: View {
             }
             HStack(spacing: 18) {
                 if model.guide.isFlippable {
-                    PanelToggle(title: "Flip ↔", isOn: $model.spiralFlipH)
-                    PanelToggle(title: "Flip ↕", isOn: $model.spiralFlipV)
+                    PanelToggle(title: "Flip ↔", symbol: "trapezoid.and.line.vertical", isOn: $model.spiralFlipH)
+                    PanelToggle(title: "Flip ↕", symbol: "trapezoid.and.line.horizontal", isOn: $model.spiralFlipV)
                 }
-                PanelToggle(title: "Level", isOn: $model.showLevel)
+                PanelToggle(title: "Level", symbol: "circle.and.line.horizontal", isOn: $model.showLevel)
             }
         }
     }
@@ -130,11 +130,22 @@ struct ProPanel: View {
                         get: { model.dialValue(model.manualParam) },
                         set: { model.setDial(model.manualParam, to: $0) }
                     ),
-                    tickCount: model.manualParam == .shutter ? model.availableShutterStops.count : 41
+                    tickCount: tickCount
                 )
-                .disabled(model.manualParam == .focus && !model.ranges.supportsManualFocus)
+                .disabled((model.manualParam == .focus && !model.ranges.supportsManualFocus)
+                    || (model.manualParam == .aperture && !model.hasVariableAperture))
             }
             .padding(.horizontal)
+        }
+    }
+}
+
+extension ProPanel {
+    fileprivate var tickCount: Int {
+        switch model.manualParam {
+        case .shutter: model.availableShutterStops.count
+        case .aperture: max(model.ranges.apertureStops.count, 2)
+        default: 41
         }
     }
 }
@@ -186,10 +197,17 @@ struct RulerDial: View {
 
 struct PanelToggle: View {
     let title: String
+    var symbol: String? = nil
     @Binding var isOn: Bool
 
     var body: some View {
-        Button(title) { isOn.toggle() }
+        Button { isOn.toggle() } label: {
+            if let symbol {
+                Image(systemName: symbol).font(.system(size: 15, weight: .medium)).accessibilityLabel(title)
+            } else {
+                Text(title)
+            }
+        }
             .font(.caption.weight(.medium))
             .padding(.horizontal, 12)
             .frame(height: 28)
