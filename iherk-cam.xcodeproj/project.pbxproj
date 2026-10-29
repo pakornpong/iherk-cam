@@ -257,6 +257,7 @@
 				ENABLE_PREVIEWS = YES;
 				ENABLE_USER_SELECTED_FILES = readonly;
 				GENERATE_INFOPLIST_FILE = YES;
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				INFOPLIST_KEY_CFBundleDisplayName = "iHerk Cam";
 				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "iHerk Cam เชื่อมต่อ Retro Bar เพื่อใช้ปุ่มชัตเตอร์และวงล้อควบคุมกล้อง";
 				INFOPLIST_KEY_NSCameraUsageDescription = "iHerk Cam ใช้กล้องเพื่อถ่ายภาพ";
@@ -301,6 +302,7 @@
 				ENABLE_PREVIEWS = YES;
 				ENABLE_USER_SELECTED_FILES = readonly;
 				GENERATE_INFOPLIST_FILE = YES;
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				INFOPLIST_KEY_CFBundleDisplayName = "iHerk Cam";
 				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "iHerk Cam เชื่อมต่อ Retro Bar เพื่อใช้ปุ่มชัตเตอร์และวงล้อควบคุมกล้อง";
 				INFOPLIST_KEY_NSCameraUsageDescription = "iHerk Cam ใช้กล้องเพื่อถ่ายภาพ";
