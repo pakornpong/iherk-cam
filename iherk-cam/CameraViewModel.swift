@@ -66,12 +66,27 @@ enum ManualParam: String, CaseIterable, Identifiable {
     private(set) var isCapturing = false
     private(set) var shutterFlash = false
     private(set) var thumbnail: UIImage?
+    private(set) var zoom: Double = 1
+    /// Auto = iPhone switches lenses while zooming (0.5× → 1× → tele). Off = fixed lens.
+    var autoLens: Bool = UserDefaults.standard.object(forKey: "autoLens") as? Bool ?? true {
+        didSet {
+            UserDefaults.standard.set(autoLens, forKey: "autoLens")
+            if let target = backLens { select(target) }
+        }
+    }
+    /// Short-lived readout shown while a Retro Bar dial is turned ("EV +0.7", "2.4×", "Film").
+    private(set) var hud: String?
+    /// Bumped on a Retro Bar half-press so the view can flash a centre focus reticle.
+    private(set) var barFocusCue = 0
     var message: String?
 
     @ObservationIgnored let renderer = PreviewRenderer()
     @ObservationIgnored let motion = MotionMonitor()
     @ObservationIgnored private let service = CameraService()
     @ObservationIgnored private var started = false
+    @ObservationIgnored let retroBar = RetroBar()
+    @ObservationIgnored private var lastBarShutter = Date.distantPast
+    @ObservationIgnored private var hudTask: Task<Void, Never>?
 
     static let shutterStops: [Double] = [
         1.0 / 8000, 1.0 / 4000, 1.0 / 2000, 1.0 / 1000, 1.0 / 500, 1.0 / 250, 1.0 / 125,
@@ -106,6 +121,7 @@ enum ManualParam: String, CaseIterable, Identifiable {
                 self.lenses = lenses
                 self.currentLens = lens
                 self.ranges = ranges
+                self.zoom = (lens?.isVirtual ?? false) ? 1 : (lens?.base ?? 1)
                 self.isDemo = isDemo
                 if !ranges.supportsRAW { self.raw = false }
                 self.service.apply(self.manual)
@@ -113,15 +129,18 @@ enum ManualParam: String, CaseIterable, Identifiable {
         }
         // Without permission the service still falls back to the demo feed if no device is usable.
         if authorization == .authorized || AVCaptureDevice.default(for: .video) == nil {
-            service.start()
+            service.start(autoLens: autoLens)
         }
         motion.start()
         pushRenderSettings()
+
+        retroBar.onEvent = { [weak self] event in self?.handle(event) }
+        retroBar.start()
     }
 
     func resume() {
         guard started, authorization == .authorized else { return }
-        service.start()
+        service.start(autoLens: autoLens)
         motion.start()
     }
 
@@ -140,7 +159,28 @@ enum ManualParam: String, CaseIterable, Identifiable {
         guard lens != currentLens else { return }
         currentLens = lens
         manual.focus = nil
+        zoom = lens.isVirtual ? 1 : lens.base
         service.switchLens(lens)
+    }
+
+    var hasAutoLens: Bool { lenses.contains { $0.isVirtual } }
+
+    /// The back camera to use for the current lens mode.
+    var backLens: Lens? {
+        if autoLens, let virtual = lenses.first(where: { $0.isVirtual }) { return virtual }
+        return lenses.first { $0.label == "1×" } ?? lenses.first { $0.position == .back && !$0.isVirtual }
+    }
+
+    func flipCamera() {
+        let target = currentLens?.position == .front ? backLens : lenses.first { $0.position == .front }
+        if let target { select(target) }
+    }
+
+    func setZoom(_ value: Double) {
+        let lower = currentLens?.isVirtual == true ? ranges.minZoom : (currentLens?.base ?? 1)
+        let upper = currentLens?.isVirtual == true ? ranges.maxZoom : (currentLens?.base ?? 1) * 10
+        zoom = value.clamped(to: lower...max(upper, lower))
+        service.setZoom(zoom)
     }
 
     // MARK: - Manual
@@ -197,7 +237,7 @@ enum ManualParam: String, CaseIterable, Identifiable {
         switch param {
         case .ev:
             let raw = ranges.bias.lowerBound + Float(v) * (ranges.bias.upperBound - ranges.bias.lowerBound)
-            manual.bias = (raw * 3).rounded() / 3
+            manual.bias = (raw * 10).rounded() / 10
         case .shutter:
             let stops = availableShutterStops
             manual.shutter = stops[Int((v * Double(stops.count - 1)).rounded())]
@@ -228,9 +268,102 @@ enum ManualParam: String, CaseIterable, Identifiable {
         }
     }
 
+    static func formatZoom(_ zoom: Double) -> String {
+        let v = (zoom * 10).rounded() / 10
+        let text = v == v.rounded() ? "\(Int(v))" : String(format: "%.1f", v)
+        return (text.hasPrefix("0.") ? String(text.dropFirst()) : text) + "×"
+    }
+
     static func formatShutter(_ seconds: Double) -> String {
         if seconds >= 0.5 { return String(format: "%.1f\"", seconds) }
         return "1/\(Int((1 / seconds).rounded()))"
+    }
+
+    // MARK: - Retro Bar
+
+    /// Volume-key / Camera Control press from `onCameraCaptureEvent`.
+    /// On the Retro Bar this is the shutter's full press (stage 2).
+    func hardwareShutterPressed() {
+        print("[RetroBar] full press (volume key)")
+        // One-stage mode already fired on the half-press; swallow the volume key that follows it.
+        if retroBar.shutterMode == .shutter, Date().timeIntervalSince(lastBarShutter) < 1.5 { return }
+        shutterPressed()
+    }
+
+    private func handle(_ event: RetroBarEvent) {
+        switch event {
+        case .halfPress:
+            lastBarShutter = Date()
+            switch retroBar.shutterMode {
+            case .shutter:
+                shutterPressed()
+            case .focusShutter:
+                tapToFocus(at: CGPoint(x: 0.5, y: 0.5))
+                barFocusCue += 1
+            }
+        case let .rotate(control, step):
+            apply(retroBar.function(for: control), step: step)
+        }
+    }
+
+    private func apply(_ function: RetroBarFunction, step: Int) {
+        switch function {
+        case .none:
+            return
+        case .zoom:
+            var next = (zoom * pow(1.1, Double(step)) * 10).rounded() / 10
+            if next == zoom { next += Double(step) * 0.1 }
+            // Pause on each lens's native focal length (0.5×, 1×, 2×, 4×…) instead of skipping past it.
+            for preset in ranges.zoomPresets where (zoom - preset) * (next - preset) < 0 { next = preset }
+            setZoom(next)
+            showHUD(Self.formatZoom(zoom))
+        case .ev:
+            manual.bias = (((manual.bias * 10).rounded() + Float(step)) / 10).clamped(to: ranges.bias)
+            service.apply(manual)
+            showHUD("EV " + displayValue(.ev))
+        case .shutterSpeed:
+            let stops = availableShutterStops
+            let current = manual.shutter ?? readout.shutter
+            let index = stops.indices.min { abs(log2(stops[$0] / current)) < abs(log2(stops[$1] / current)) } ?? 0
+            // Turning right = faster shutter.
+            manual.shutter = stops[(index - step).clamped(to: 0...(stops.count - 1))]
+            service.apply(manual)
+            showHUD("S " + displayValue(.shutter))
+        case .iso:
+            let iso = Double(manual.iso ?? readout.iso) * pow(2, Double(step) / 3)
+            manual.iso = Float(iso).clamped(to: ranges.iso).rounded()
+            service.apply(manual)
+            showHUD("ISO " + displayValue(.iso))
+        case .focus:
+            guard ranges.supportsManualFocus else { return }
+            manual.focus = ((manual.focus ?? readout.lensPosition) + Float(step) * 0.02).clamped(to: 0...1)
+            service.apply(manual)
+            showHUD("F " + displayValue(.focus))
+        case .whiteBalance:
+            manual.temperature = ((manual.temperature ?? readout.temperature) + Float(step) * 100).clamped(to: 2500...9000)
+            service.apply(manual)
+            showHUD("WB " + displayValue(.whiteBalance))
+        case .filter:
+            let all = Look.allCases
+            let index = all.firstIndex(of: look) ?? 0
+            look = all[(index + step + all.count) % all.count]
+            showHUD(look.title)
+        case .aspect:
+            let all = AspectRatio.allCases
+            let index = all.firstIndex(of: aspect) ?? 0
+            aspect = all[(index + step + all.count) % all.count]
+            showHUD(aspect.title)
+        }
+    }
+
+    private func showHUD(_ text: String) {
+        hud = text
+        hudTask?.cancel()
+        hudTask = Task {
+            try? await Task.sleep(for: .seconds(1.2))
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeOut(duration: 0.3)) { hud = nil }
+        }
     }
 
     // MARK: - Focus

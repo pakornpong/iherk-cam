@@ -1,10 +1,14 @@
 import AVFoundation
+import AVKit
 import SwiftUI
 
 struct ContentView: View {
     @State private var model = CameraViewModel()
     @State private var focusPoint: CGPoint?
     @Environment(\.scenePhase) private var scenePhase
+    @FocusState private var remoteFocus: Bool
+    @State private var showRetroBar = false
+    @State private var barFocusVisible = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -18,9 +22,32 @@ struct ContentView: View {
         .statusBarHidden()
         .persistentSystemOverlays(.hidden)
         .task { await model.start() }
-        .onChange(of: scenePhase) { _, phase in
-            if phase == .active { model.resume() } else if phase == .background { model.suspend() }
+        // Hardware shutter: volume buttons, Camera Control, AirPods, and Bluetooth
+        // shutter remotes / grips (e.g. Fotorgear Retro Bar) that send volume keys.
+        .onCameraCaptureEvent { event in
+            if event.phase == .ended { model.hardwareShutterPressed() }
         }
+        // Remotes that pair as a Bluetooth keyboard send Enter / Space instead.
+        .focusable()
+        .focusEffectDisabled()
+        .focused($remoteFocus)
+        .defaultFocus($remoteFocus, true)
+        .onKeyPress(keys: [.return, .space, "k"], phases: .down) { _ in
+            model.shutterPressed()
+            return .handled
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { model.resume(); remoteFocus = true } else if phase == .background { model.suspend() }
+        }
+        .onChange(of: model.barFocusCue) {
+            withAnimation(.spring(duration: 0.25)) { barFocusVisible = true }
+            let cue = model.barFocusCue
+            Task {
+                try? await Task.sleep(for: .seconds(1.5))
+                if model.barFocusCue == cue { withAnimation { barFocusVisible = false } }
+            }
+        }
+        .sheet(isPresented: $showRetroBar) { RetroBarSettings(bar: model.retroBar) }
         .alert("iHerk Cam", isPresented: Binding(get: { model.message != nil }, set: { if !$0 { model.message = nil } })) {
             Button("OK", role: .cancel) {}
         } message: {
@@ -64,6 +91,7 @@ struct ContentView: View {
             }
             barButton("scope", active: model.peaking) { model.peaking.toggle() }
             barButton("chart.bar.xaxis", active: model.showHistogram) { model.showHistogram.toggle() }
+            barButton("dial.medium", active: model.retroBar.state == .connected) { showRetroBar = true }
         }
         .frame(height: 44)
         .padding(.horizontal, 8)
@@ -127,6 +155,21 @@ struct ContentView: View {
                         .shadow(radius: 6)
                 }
 
+                if barFocusVisible {
+                    FocusReticle().transition(.scale(scale: 1.4).combined(with: .opacity))
+                }
+
+                if let hud = model.hud {
+                    Text(hud)
+                        .font(.system(size: 28, weight: .semibold, design: .rounded).monospacedDigit())
+                        .padding(.horizontal, 18)
+                        .padding(.vertical, 8)
+                        .background(.black.opacity(0.55), in: .capsule)
+                        .rotationEffect(glyphRotation)
+                        .transition(.opacity)
+                        .allowsHitTesting(false)
+                }
+
                 Color.black.opacity(model.shutterFlash ? 0.85 : 0).allowsHitTesting(false)
             }
             .overlay(alignment: .topLeading) {
@@ -176,26 +219,53 @@ struct ContentView: View {
     }
 
     @ViewBuilder private var lensPicker: some View {
-        let backLenses = model.lenses.filter { $0.position == .back }
-        if backLenses.count > 1, model.currentLens?.position == .back {
+        if model.currentLens?.position == .back {
             HStack(spacing: 6) {
-                ForEach(backLenses) { lens in
-                    let selected = lens == model.currentLens
+                if model.hasAutoLens {
                     Button {
-                        model.select(lens)
+                        model.autoLens.toggle()
                     } label: {
-                        Text(lens.label)
-                            .font(.system(size: selected ? 12 : 10, weight: .bold))
-                            .foregroundStyle(selected ? .yellow : .white)
-                            .frame(width: selected ? 38 : 30, height: selected ? 38 : 30)
-                            .background(.black.opacity(0.5), in: .circle)
+                        Text(model.autoLens ? "AUTO" : "FIX")
+                            .font(.system(size: 9, weight: .heavy))
+                            .foregroundStyle(model.autoLens ? .black : .yellow)
+                            .frame(width: 38, height: 22)
+                            .background(model.autoLens ? Color.yellow : .black.opacity(0.5), in: .capsule)
                             .rotationEffect(glyphRotation)
+                    }
+                }
+                if model.currentLens?.isVirtual == true {
+                    let active = nearestPreset
+                    ForEach(model.ranges.zoomPresets, id: \.self) { preset in
+                        lensChip(preset == active ? CameraViewModel.formatZoom(model.zoom) : CameraViewModel.formatZoom(preset),
+                                 selected: preset == active) { model.setZoom(preset) }
+                    }
+                } else {
+                    ForEach(model.lenses.filter { $0.position == .back && !$0.isVirtual }) { lens in
+                        let selected = lens == model.currentLens
+                        lensChip(selected && abs(model.zoom - lens.base) > 0.05 ? CameraViewModel.formatZoom(model.zoom) : lens.label,
+                                 selected: selected) { selected ? model.setZoom(lens.base) : model.select(lens) }
                     }
                 }
             }
             .padding(4)
             .background(.black.opacity(0.25), in: .capsule)
             .animation(.spring(duration: 0.25), value: model.currentLens)
+        }
+    }
+
+    /// The preset the current zoom falls in (largest preset ≤ zoom).
+    private var nearestPreset: Double? {
+        model.ranges.zoomPresets.last { $0 <= model.zoom + 0.05 } ?? model.ranges.zoomPresets.first
+    }
+
+    private func lensChip(_ text: String, selected: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(text)
+                .font(.system(size: selected ? 12 : 10, weight: .bold).monospacedDigit())
+                .foregroundStyle(selected ? .yellow : .white)
+                .frame(width: selected ? 38 : 30, height: selected ? 38 : 30)
+                .background(.black.opacity(0.5), in: .circle)
+                .rotationEffect(glyphRotation)
         }
     }
 
@@ -290,10 +360,7 @@ struct ContentView: View {
 
     private var flipButton: some View {
         Button {
-            let target = model.currentLens?.position == .front
-                ? model.lenses.first { $0.label == "1×" }
-                : model.lenses.first { $0.position == .front }
-            if let target { model.select(target) }
+            model.flipCamera()
         } label: {
             Image(systemName: "arrow.triangle.2.circlepath")
                 .font(.system(size: 20))

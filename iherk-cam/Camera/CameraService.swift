@@ -7,6 +7,10 @@ nonisolated struct Lens: Identifiable, Hashable, Sendable {
     let id: String
     let label: String
     let position: AVCaptureDevice.Position
+    /// Field of view relative to the main 1× camera (0.5 for ultra-wide, 4 for tele…).
+    var base: Double = 1
+    /// iPhone multi-camera device that switches lenses automatically while zooming.
+    var isVirtual = false
 }
 
 nonisolated struct ExposureReadout: Equatable, Sendable {
@@ -23,6 +27,10 @@ nonisolated struct DeviceRanges: Equatable, Sendable {
     var bias: ClosedRange<Float> = -3...3
     var supportsManualFocus = true
     var supportsRAW = false
+    /// Zoom limits and lens switch points, in displayed "×" units (1× = main camera).
+    var minZoom: Double = 1
+    var maxZoom: Double = 1
+    var zoomPresets: [Double] = []
 }
 
 nonisolated struct Histogram: Equatable, Sendable {
@@ -69,6 +77,7 @@ nonisolated final class CameraService: NSObject, @unchecked Sendable {
     private var device: AVCaptureDevice?
     private var input: AVCaptureDeviceInput?
     private var lenses: [Lens] = []
+    private var activeLens: Lens?
     private var frameIndex = 0
     private let pendingCaptures = Mutex<[Int64: PhotoCaptureDelegate]>([:])
 
@@ -82,11 +91,12 @@ nonisolated final class CameraService: NSObject, @unchecked Sendable {
 
     var isDemo: Bool { device == nil }
 
-    func start() {
+    func start(autoLens: Bool) {
         sessionQueue.async { [self] in
             if session.isRunning || demoTimer != nil { return }
             lenses = Self.discoverLenses()
-            let initial = lenses.first { $0.label == "1×" } ?? lenses.first
+            let main = lenses.first { $0.label == "1×" } ?? lenses.first
+            let initial = autoLens ? (lenses.first { $0.isVirtual } ?? main) : main
             guard let initial, let dev = AVCaptureDevice(uniqueID: initial.id) else {
                 startDemo()
                 onConfigured?([], nil, DeviceRanges(), true)
@@ -99,7 +109,7 @@ nonisolated final class CameraService: NSObject, @unchecked Sendable {
             videoOutput.setSampleBufferDelegate(self, queue: videoQueue)
             if session.canAddOutput(videoOutput) { session.addOutput(videoOutput) }
             if session.canAddOutput(photoOutput) { session.addOutput(photoOutput) }
-            attach(dev)
+            attach(dev, lens: initial)
             session.commitConfiguration()
             session.startRunning()
             onConfigured?(lenses, initial, ranges(for: dev), false)
@@ -116,18 +126,25 @@ nonisolated final class CameraService: NSObject, @unchecked Sendable {
         sessionQueue.async { [self] in
             guard let dev = AVCaptureDevice(uniqueID: lens.id), dev != device else { return }
             session.beginConfiguration()
-            attach(dev)
+            attach(dev, lens: lens)
             session.commitConfiguration()
             onConfigured?(lenses, lens, ranges(for: dev), false)
         }
     }
 
-    private func attach(_ dev: AVCaptureDevice) {
+    private func attach(_ dev: AVCaptureDevice, lens: Lens) {
         if let input { session.removeInput(input) }
         guard let newInput = try? AVCaptureDeviceInput(device: dev), session.canAddInput(newInput) else { return }
         session.addInput(newInput)
         input = newInput
         device = dev
+        activeLens = lens
+        if (try? dev.lockForConfiguration()) != nil {
+            // Virtual devices start on the ultra-wide; open at the main camera's 1× like the system app.
+            let start = dev.isVirtualDevice ? 1 / zoomMultiplier(dev) : 1
+            dev.videoZoomFactor = CGFloat(start).clamped(to: dev.minAvailableVideoZoomFactor...dev.maxAvailableVideoZoomFactor)
+            dev.unlockForConfiguration()
+        }
 
         let mirrored = dev.position == .front
         for connection in [videoOutput.connection(with: .video), photoOutput.connection(with: .video)] {
@@ -152,8 +169,28 @@ nonisolated final class CameraService: NSObject, @unchecked Sendable {
             shutter: format.minExposureDuration.seconds...min(format.maxExposureDuration.seconds, 1),
             bias: dev.minExposureTargetBias...dev.maxExposureTargetBias,
             supportsManualFocus: dev.isLockingFocusWithCustomLensPositionSupported,
-            supportsRAW: !photoOutput.availableRawPhotoPixelFormatTypes.isEmpty
+            supportsRAW: !photoOutput.availableRawPhotoPixelFormatTypes.isEmpty,
+            minZoom: Double(dev.minAvailableVideoZoomFactor) * zoomMultiplier(dev),
+            maxZoom: min(Double(dev.maxAvailableVideoZoomFactor) * zoomMultiplier(dev), Self.maxDisplayZoom),
+            zoomPresets: zoomPresets(dev)
         )
+    }
+
+    static let maxDisplayZoom = 15.0
+
+    /// Converts the device's `videoZoomFactor` into displayed "×" units.
+    private func zoomMultiplier(_ dev: AVCaptureDevice) -> Double {
+        if dev.isVirtualDevice { return Double(dev.displayVideoZoomFactorMultiplier) }
+        return activeLens?.base ?? 1
+    }
+
+    private func zoomPresets(_ dev: AVCaptureDevice) -> [Double] {
+        guard dev.isVirtualDevice else { return [] }
+        let m = zoomMultiplier(dev)
+        var presets = [Double(dev.minAvailableVideoZoomFactor) * m]
+        presets += dev.virtualDeviceSwitchOverVideoZoomFactors.map { $0.doubleValue * m }
+        if !presets.contains(where: { abs($0 - 2) < 0.2 }), let last = presets.last, last > 2.5 { presets.append(2) }
+        return presets.map { ($0 * 10).rounded() / 10 }.sorted()
     }
 
     private static func discoverLenses() -> [Lens] {
@@ -168,11 +205,32 @@ nonisolated final class CameraService: NSObject, @unchecked Sendable {
             let rounded = (factor * 10).rounded() / 10
             return rounded == rounded.rounded() ? "\(Int(rounded))×" : "\(rounded)×"
         }
-        var lenses = back.map { Lens(id: $0.uniqueID, label: zoom(of: $0), position: .back) }
+        func base(of dev: AVCaptureDevice) -> Double {
+            tan(Double(wideFOV) * .pi / 360) / tan(Double(dev.activeFormat.videoFieldOfView) * .pi / 360)
+        }
+        var lenses = back.map { Lens(id: $0.uniqueID, label: zoom(of: $0), position: .back, base: $0.deviceType == .builtInWideAngleCamera ? 1 : base(of: $0)) }
+        let virtual = [AVCaptureDevice.DeviceType.builtInTripleCamera, .builtInDualWideCamera, .builtInDualCamera]
+            .lazy.compactMap { AVCaptureDevice.default($0, for: .video, position: .back) }.first
+        if let virtual {
+            lenses.append(Lens(id: virtual.uniqueID, label: "Auto", position: .back, isVirtual: true))
+        }
         if let front = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .front) {
             lenses.append(Lens(id: front.uniqueID, label: "Front", position: .front))
         }
         return lenses
+    }
+
+    // MARK: - Zoom
+
+    /// Smoothly ramps to `display` zoom ("×" units). On a virtual device iOS switches lenses on its own.
+    func setZoom(_ display: Double) {
+        sessionQueue.async { [self] in
+            guard let dev = device, (try? dev.lockForConfiguration()) != nil else { return }
+            let upper = min(dev.maxAvailableVideoZoomFactor, CGFloat(Self.maxDisplayZoom / zoomMultiplier(dev)))
+            let target = CGFloat(display / zoomMultiplier(dev)).clamped(to: dev.minAvailableVideoZoomFactor...upper)
+            dev.ramp(toVideoZoomFactor: target, withRate: 24)
+            dev.unlockForConfiguration()
+        }
     }
 
     // MARK: - Manual controls

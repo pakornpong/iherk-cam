@@ -259,6 +259,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = "iHerk Cam";
 				INFOPLIST_KEY_NSCameraUsageDescription = "iHerk Cam ใช้กล้องเพื่อถ่ายภาพ";
+				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "iHerk Cam เชื่อมต่อ Retro Bar เพื่อใช้ปุ่มชัตเตอร์และวงล้อควบคุมกล้อง";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "iHerk Cam บันทึกภาพที่ถ่ายลงในคลังรูปภาพ";
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]" = YES;
@@ -274,7 +275,7 @@
 				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks";
 				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "@executable_path/../Frameworks";
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = "devplaceholder.$(PROJECT_UNIQUE_VALUE:identifier).$(PRODUCT_NAME:rfc1034identifier)";
+				PRODUCT_BUNDLE_IDENTIFIER = com.pakornpongsuknak.iherkcam;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				REGISTER_APP_GROUPS = YES;
 				SDKROOT = auto;
@@ -302,6 +303,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = "iHerk Cam";
 				INFOPLIST_KEY_NSCameraUsageDescription = "iHerk Cam ใช้กล้องเพื่อถ่ายภาพ";
+				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "iHerk Cam เชื่อมต่อ Retro Bar เพื่อใช้ปุ่มชัตเตอร์และวงล้อควบคุมกล้อง";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "iHerk Cam บันทึกภาพที่ถ่ายลงในคลังรูปภาพ";
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]" = YES;
@@ -317,7 +319,7 @@
 				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks";
 				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "@executable_path/../Frameworks";
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = "devplaceholder.$(PROJECT_UNIQUE_VALUE:identifier).$(PRODUCT_NAME:rfc1034identifier)";
+				PRODUCT_BUNDLE_IDENTIFIER = com.pakornpongsuknak.iherkcam;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				REGISTER_APP_GROUPS = YES;
 				SDKROOT = auto;
