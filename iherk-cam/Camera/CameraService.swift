@@ -83,6 +83,9 @@ nonisolated final class CameraService: NSObject, @unchecked Sendable {
     private var input: AVCaptureDeviceInput?
     private var lenses: [Lens] = []
     private var activeLens: Lens?
+    /// Connection rotation that makes this camera's frames upright in portrait (90° for the back
+    /// cameras; the iPhone 18 Pro's square front sensor needs 0°).
+    private var portraitAngle: CGFloat = 90
     private var frameIndex = 0
     private let pendingCaptures = Mutex<[Int64: PhotoCaptureDelegate]>([:])
 
@@ -151,10 +154,11 @@ nonisolated final class CameraService: NSObject, @unchecked Sendable {
             dev.unlockForConfiguration()
         }
 
+        portraitAngle = Self.portraitRotationAngle(for: dev)
         let mirrored = dev.position == .front
         for connection in [videoOutput.connection(with: .video), photoOutput.connection(with: .video)] {
             guard let connection else { continue }
-            if connection.isVideoRotationAngleSupported(90) { connection.videoRotationAngle = 90 }
+            if connection.isVideoRotationAngleSupported(portraitAngle) { connection.videoRotationAngle = portraitAngle }
             if connection.isVideoMirroringSupported {
                 connection.automaticallyAdjustsVideoMirroring = false
                 connection.isVideoMirrored = mirrored
@@ -379,10 +383,27 @@ nonisolated final class CameraService: NSObject, @unchecked Sendable {
     static let deviceRotationAngle = Mutex<CGFloat>(90)
 
     private func captureAngle() -> CGFloat? {
-        let angle = Self.deviceRotationAngle.withLock { $0 }
-        // The front sensor faces the other way, so landscape rotations swap.
-        if device?.position == .front, angle == 0 || angle == 180 { return 180 - angle }
-        return angle
+        // How far the phone is turned from portrait. The front sensor faces the other way, so turns are reversed.
+        let turn = Self.deviceRotationAngle.withLock { $0 } - 90
+        let angle = device?.position == .front ? portraitAngle - turn : portraitAngle + turn
+        return (angle.truncatingRemainder(dividingBy: 360) + 360).truncatingRemainder(dividingBy: 360)
+    }
+
+    /// Upright-in-portrait rotation for `dev`. iOS 27 reports it directly; before that, the coordinator's
+    /// horizon-level angle (which follows the phone's physical orientation) is normalised against a
+    /// back camera, whose portrait angle is always 90°.
+    private static func portraitRotationAngle(for dev: AVCaptureDevice) -> CGFloat {
+        let coordinator = AVCaptureDevice.RotationCoordinator(device: dev, previewLayer: nil)
+        if #available(iOS 27.0, *) {
+            let angle = coordinator.videoRotationAngleRelative(toDeviceOrientation: .portrait)
+            return angle
+        }
+        guard dev.position == .front,
+              let back = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .back) else { return 90 }
+        let front = coordinator.videoRotationAngleForHorizonLevelCapture
+        let turn = AVCaptureDevice.RotationCoordinator(device: back, previewLayer: nil).videoRotationAngleForHorizonLevelCapture - 90
+        let angle = front + turn
+        return (angle.truncatingRemainder(dividingBy: 360) + 360).truncatingRemainder(dividingBy: 360)
     }
 
     // MARK: - Demo source

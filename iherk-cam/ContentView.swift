@@ -22,6 +22,8 @@ struct ContentView: View {
         .statusBarHidden()
         .persistentSystemOverlays(.hidden)
         .task { await model.start() }
+        // Keep the screen awake while the camera is in front, like the system Camera app.
+        .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
         // Hardware shutter: volume buttons, Camera Control, AirPods, and Bluetooth
         // shutter remotes / grips (e.g. Fotorgear Retro Bar) that send volume keys.
         .onCameraCaptureEvent { event in
@@ -37,6 +39,7 @@ struct ContentView: View {
             return .handled
         }
         .onChange(of: scenePhase) { _, phase in
+            UIApplication.shared.isIdleTimerDisabled = phase == .active
             if phase == .active { model.resume(); remoteFocus = true } else if phase == .background { model.suspend() }
         }
         .onChange(of: model.barFocusCue) {

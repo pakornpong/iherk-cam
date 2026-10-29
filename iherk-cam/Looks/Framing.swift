@@ -32,9 +32,10 @@ nonisolated enum AspectRatio: String, CaseIterable, Identifiable, Sendable {
     var portraitAspect: CGFloat { 1 / ratio }
 
     /// Center-crops an image to this ratio, keeping the image's own orientation.
-    func crop(_ image: CIImage) -> CIImage {
+    /// Centre-crops to this ratio. `portrait` forces the output orientation; by default it follows the image.
+    func crop(_ image: CIImage, portrait: Bool? = nil) -> CIImage {
         let extent = image.extent
-        let landscape = extent.width >= extent.height
+        let landscape = portrait.map { !$0 } ?? (extent.width >= extent.height)
         let target = landscape ? ratio : 1 / ratio
         var rect = extent
         if extent.width / extent.height > target {

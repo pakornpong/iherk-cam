@@ -9,6 +9,7 @@ final class PreviewRenderer: NSObject, MTKViewDelegate {
     nonisolated struct Settings: Sendable {
         var look: Look = .natural
         var intensity: Double = 1
+        var grade = ColorGrade()
         var peaking = false
     }
 
@@ -65,7 +66,7 @@ final class PreviewRenderer: NSObject, MTKViewDelegate {
     }
 
     private nonisolated static func process(_ image: CIImage, settings: Settings) -> CIImage {
-        let graded = settings.look.apply(to: image, intensity: settings.intensity)
+        let graded = settings.grade.apply(to: settings.look.apply(to: image, intensity: settings.intensity))
         guard settings.peaking else { return graded }
         // Edge magnitude becomes the alpha of a solid red layer.
         // Clamp first so the frame border doesn't register as an edge; dilate so lines read on 3× screens.

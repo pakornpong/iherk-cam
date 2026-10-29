@@ -8,11 +8,11 @@ nonisolated enum PhotoSaver {
 
     /// Crops and grades the captured image, saves it (with the DNG alongside when shot in RAW),
     /// and returns a small thumbnail.
-    static func save(_ photo: CapturedPhoto, look: Look, intensity: Double, aspect: AspectRatio) async throws -> UIImage? {
+    static func save(_ photo: CapturedPhoto, look: Look, intensity: Double, grade: ColorGrade, aspect: AspectRatio, portrait: Bool) async throws -> UIImage? {
         let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
         guard status == .authorized || status == .limited else { throw SaveError.notAuthorized }
 
-        var image = look.apply(to: aspect.crop(photo.image), intensity: intensity)
+        var image = grade.apply(to: look.apply(to: aspect.crop(photo.image, portrait: portrait), intensity: intensity))
         // Pixels are already upright; make sure the file doesn't rotate them again.
         var properties = photo.image.properties
         properties[kCGImagePropertyOrientation as String] = 1

@@ -56,21 +56,41 @@ struct GuidePanel: View {
 
 struct LookPanel: View {
     @Bindable var model: CameraViewModel
+    @State private var showEditor = false
+    @State private var renaming: GradePreset?
+    @State private var newName = ""
 
     var body: some View {
         VStack(spacing: 8) {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
+                    Button { showEditor = true } label: {
+                        Label("Grade", systemImage: "slider.horizontal.3")
+                            .font(.footnote.weight(.semibold))
+                            .padding(.horizontal, 12)
+                            .frame(height: 34)
+                            .foregroundStyle(model.grade.isIdentity ? .white : .yellow)
+                            .overlay(Capsule().stroke(model.grade.isIdentity ? .white.opacity(0.4) : .yellow, lineWidth: 1))
+                    }
+
+                    if !model.presets.isEmpty {
+                        divider
+                        ForEach(model.presets) { preset in
+                            chip(preset.name, selected: model.activePreset?.id == preset.id, icon: "star.fill") {
+                                model.applyPreset(preset)
+                            }
+                            .contextMenu {
+                                Button("Update with Current", systemImage: "arrow.triangle.2.circlepath") { model.updatePreset(preset) }
+                                Button("Rename", systemImage: "pencil") { newName = preset.name; renaming = preset }
+                                Button("Delete", systemImage: "trash", role: .destructive) { model.deletePreset(preset) }
+                            }
+                        }
+                    }
+
+                    divider
                     ForEach(Look.allCases) { look in
-                        Button {
+                        chip(look.title, selected: model.activePreset == nil && model.look == look) {
                             model.look = look
-                        } label: {
-                            Text(look.title)
-                                .font(.footnote.weight(.medium))
-                                .padding(.horizontal, 14)
-                                .frame(height: 34)
-                                .foregroundStyle(model.look == look ? .black : .white)
-                                .background(model.look == look ? Color.yellow : Color.white.opacity(0.1), in: .capsule)
                         }
                     }
                 }
@@ -84,6 +104,39 @@ struct LookPanel: View {
                 Text("\(Int(model.lookIntensity * 100))").font(.caption.monospacedDigit()).frame(width: 30)
             }
             .padding(.horizontal)
+        }
+        .sheet(isPresented: $showEditor) {
+            GradeEditor(model: model)
+                .presentationDetents([.fraction(0.48), .large])
+                .presentationBackgroundInteraction(.enabled(upThrough: .fraction(0.48)))
+                .presentationBackground(.ultraThinMaterial)
+        }
+        .alert("Rename Preset", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
+            TextField("Name", text: $newName)
+            Button("Save") {
+                if let renaming, !newName.trimmingCharacters(in: .whitespaces).isEmpty {
+                    model.renamePreset(renaming, to: newName)
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        }
+    }
+
+    private var divider: some View {
+        Rectangle().fill(.white.opacity(0.2)).frame(width: 1, height: 22)
+    }
+
+    private func chip(_ title: String, selected: Bool, icon: String? = nil, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 4) {
+                if let icon { Image(systemName: icon).font(.system(size: 9)) }
+                Text(title).lineLimit(1)
+            }
+            .font(.footnote.weight(.medium))
+            .padding(.horizontal, 14)
+            .frame(height: 34)
+            .foregroundStyle(selected ? .black : .white)
+            .background(selected ? Color.yellow : Color.white.opacity(0.1), in: .capsule)
         }
     }
 }

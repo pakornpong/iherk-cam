@@ -1,6 +1,7 @@
 import AVFoundation
 import Observation
 import SwiftUI
+import Synchronization
 
 enum ToolPanel: String, CaseIterable, Identifiable {
     case guides, looks, pro
@@ -45,6 +46,18 @@ enum ManualParam: String, CaseIterable, Identifiable {
     var look: Look = .natural { didSet { pushRenderSettings() } }
     var lookIntensity: Double = 1 { didSet { pushRenderSettings() } }
     var peaking = false { didSet { pushRenderSettings() } }
+    /// Lightroom-style develop settings applied on top of the look (preview + saved photo).
+    var grade = ColorGrade() { didSet { pushRenderSettings() } }
+    private(set) var presets: [GradePreset] = PresetStore.load()
+    /// The preset last applied or saved, while its settings are unchanged.
+    var activePreset: GradePreset? {
+        presets.first { $0.id == activePresetID && $0.grade == grade && $0.look == look && $0.lookIntensity == lookIntensity }
+    }
+    /// The preset last applied, once its settings have been changed (offer "Update").
+    var lastAppliedPreset: GradePreset? {
+        activePreset == nil ? presets.first { $0.id == activePresetID } : nil
+    }
+    private var activePresetID: UUID?
     var showHistogram = true
     var raw = false
     var flash: AVCaptureDevice.FlashMode = .off
@@ -151,7 +164,7 @@ enum ManualParam: String, CaseIterable, Identifiable {
     }
 
     private func pushRenderSettings() {
-        renderer.update(.init(look: look, intensity: lookIntensity, peaking: peaking))
+        renderer.update(.init(look: look, intensity: lookIntensity, grade: grade, peaking: peaking))
     }
 
     // MARK: - Lens
@@ -300,6 +313,43 @@ enum ManualParam: String, CaseIterable, Identifiable {
         return "1/\(Int((1 / seconds).rounded()))"
     }
 
+    // MARK: - Presets
+
+    func applyPreset(_ preset: GradePreset) {
+        look = preset.look
+        lookIntensity = preset.lookIntensity
+        grade = preset.grade
+        activePresetID = preset.id
+    }
+
+    func saveCurrentAsPreset(named name: String) {
+        let preset = GradePreset(name: name, look: look, lookIntensity: lookIntensity, grade: grade)
+        presets.append(preset)
+        activePresetID = preset.id
+        PresetStore.save(presets)
+    }
+
+    /// Overwrites a preset with the current look + grade.
+    func updatePreset(_ preset: GradePreset) {
+        guard let i = presets.firstIndex(where: { $0.id == preset.id }) else { return }
+        presets[i].look = look
+        presets[i].lookIntensity = lookIntensity
+        presets[i].grade = grade
+        activePresetID = preset.id
+        PresetStore.save(presets)
+    }
+
+    func renamePreset(_ preset: GradePreset, to name: String) {
+        guard let i = presets.firstIndex(where: { $0.id == preset.id }) else { return }
+        presets[i].name = name
+        PresetStore.save(presets)
+    }
+
+    func deletePreset(_ preset: GradePreset) {
+        presets.removeAll { $0.id == preset.id }
+        PresetStore.save(presets)
+    }
+
     // MARK: - Retro Bar
 
     /// Volume-key / Camera Control press from `onCameraCaptureEvent`.
@@ -446,14 +496,18 @@ enum ManualParam: String, CaseIterable, Identifiable {
             withAnimation(.easeIn(duration: 0.2)) { shutterFlash = false }
         }
 
-        let look = look, intensity = lookIntensity, aspect = aspect
+        let look = look, intensity = lookIntensity, grade = grade, aspect = aspect
+        // Frame the photo the way the phone was held (the square front sensor delivers landscape
+        // buffers even in portrait, so the image's own shape can't be trusted).
+        let deviceAngle = CameraService.deviceRotationAngle.withLock { $0 }
+        let portrait = deviceAngle == 90 || deviceAngle == 270
         service.capture(raw: raw, flash: flash) { [weak self] result in
             Task { @MainActor in
                 guard let self else { return }
                 do {
                     let photo = try result.get()
                     let thumb = try await Task.detached {
-                        try await PhotoSaver.save(photo, look: look, intensity: intensity, aspect: aspect)
+                        try await PhotoSaver.save(photo, look: look, intensity: intensity, grade: grade, aspect: aspect, portrait: portrait)
                     }.value
                     withAnimation(.spring) { self.thumbnail = thumb }
                 } catch {

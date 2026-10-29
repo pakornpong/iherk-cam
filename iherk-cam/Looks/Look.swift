@@ -152,7 +152,7 @@ nonisolated enum Look: String, CaseIterable, Identifiable, Sendable {
         return data
     }
 
-    private static func addGrain(to image: CIImage, amount: Float, extent: CGRect) -> CIImage {
+    static func addGrain(to image: CIImage, amount: Float, extent: CGRect) -> CIImage {
         guard let noise = CIFilter.randomGenerator().outputImage else { return image }
         let mono = noise
             .applyingFilter("CIColorMatrix", parameters: [
