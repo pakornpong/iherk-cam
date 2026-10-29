@@ -91,7 +91,7 @@ struct ContentView: View {
             }
             barButton("scope", active: model.peaking) { model.peaking.toggle() }
             barButton("chart.bar.xaxis", active: model.showHistogram) { model.showHistogram.toggle() }
-            barButton("dial.medium", active: model.retroBar.state == .connected) { showRetroBar = true }
+            barButton("camera.badge.ellipsis", active: model.retroBar.state == .connected) { showRetroBar = true }
         }
         .frame(height: 44)
         .padding(.horizontal, 8)

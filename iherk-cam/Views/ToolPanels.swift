@@ -4,24 +4,28 @@ struct GuidePanel: View {
     @Bindable var model: CameraViewModel
 
     var body: some View {
-        VStack(spacing: 10) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(CompositionGuide.allCases) { guide in
-                        Button {
-                            model.guide = guide
-                        } label: {
-                            VStack(spacing: 4) {
-                                Image(systemName: guide.symbol).font(.system(size: 18))
-                                Text(guide.title).font(.caption2)
+        VStack(spacing: 8) {
+            ScrollViewReader { proxy in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(alignment: .bottom, spacing: 10) {
+                        guideButton(.none)
+                        ForEach(GuideCategory.allCases) { category in
+                            Rectangle().fill(.white.opacity(0.15)).frame(width: 1, height: 40)
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(category.title)
+                                    .font(.system(size: 9, weight: .heavy))
+                                    .tracking(1)
+                                    .foregroundStyle(.white.opacity(category.guides.contains(model.guide) ? 0.9 : 0.45))
+                                    .padding(.leading, 2)
+                                HStack(spacing: 6) {
+                                    ForEach(category.guides) { guideButton($0) }
+                                }
                             }
-                            .frame(width: 62, height: 50)
-                            .foregroundStyle(model.guide == guide ? .yellow : .white)
-                            .background(.white.opacity(model.guide == guide ? 0.16 : 0.06), in: .rect(cornerRadius: 8))
                         }
                     }
+                    .padding(.horizontal)
                 }
-                .padding(.horizontal)
+                .onAppear { proxy.scrollTo(model.guide, anchor: .center) }
             }
             HStack(spacing: 18) {
                 if model.guide.isFlippable {
@@ -31,6 +35,22 @@ struct GuidePanel: View {
                 PanelToggle(title: "Level", isOn: $model.showLevel)
             }
         }
+    }
+
+    private func guideButton(_ guide: CompositionGuide) -> some View {
+        let selected = model.guide == guide
+        return Button {
+            model.guide = guide
+        } label: {
+            VStack(spacing: 3) {
+                Image(systemName: guide.symbol).font(.system(size: 17))
+                Text(guide.title).font(.system(size: 10)).lineLimit(1).minimumScaleFactor(0.8)
+            }
+            .frame(width: 62, height: 46)
+            .foregroundStyle(selected ? .yellow : .white)
+            .background(.white.opacity(selected ? 0.16 : 0.06), in: .rect(cornerRadius: 8))
+        }
+        .id(guide)
     }
 }
 
