@@ -49,6 +49,41 @@ struct TetherApp: App {
         }
         .defaultSize(width: 900, height: 900)
         .defaultLaunchBehavior(.presented)
+
+        MenuBarExtra("iHerk Tether", systemImage: "camera.aperture") {
+            StatusMenu(library: library, server: server)
+        }
+    }
+}
+
+/// Menu bar icon: reopen the windows from anywhere, even when the app isn't in front.
+struct StatusMenu: View {
+    let library: PhotoLibrary
+    let server: TetherServer
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        Text(status)
+        Text("\(library.shots.count) รูป")
+        Divider()
+        Button("เปิด Preview") { show("main") }.keyboardShortcut("1")
+        Button("เปิด Live") { show("live") }.keyboardShortcut("2")
+        Button("เปิดโฟลเดอร์รูป") { NSWorkspace.shared.open(library.folder) }
+        Divider()
+        Button("ออกจาก iHerk Tether") { NSApp.terminate(nil) }.keyboardShortcut("q")
+    }
+
+    private var status: String {
+        switch server.state {
+        case .starting: "กำลังเปิดตัวรับ…"
+        case .failed(let reason): "เปิดตัวรับไม่ได้: \(reason)"
+        case .listening: server.peers.isEmpty ? "รอ iPhone" : "เชื่อมต่อ: \(server.peers.joined(separator: ", "))"
+        }
+    }
+
+    private func show(_ id: String) {
+        openWindow(id: id)
+        NSApp.activate()
     }
 }
 
