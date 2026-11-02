@@ -34,6 +34,12 @@ final class PreviewRenderer: NSObject, MTKViewDelegate {
         settings.withLock { $0 = newSettings }
     }
 
+    /// Newest camera frame (ungraded) plus the look/grade settings to apply to it.
+    nonisolated func currentFrame() -> (CIImage, Settings)? {
+        guard let frame = latest.withLock({ $0 }) else { return nil }
+        return (frame, settings.withLock { $0 })
+    }
+
     func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {}
 
     func draw(in view: MTKView) {
@@ -65,7 +71,7 @@ final class PreviewRenderer: NSObject, MTKViewDelegate {
             .cropped(to: CGRect(origin: .zero, size: size))
     }
 
-    private nonisolated static func process(_ image: CIImage, settings: Settings) -> CIImage {
+    nonisolated static func process(_ image: CIImage, settings: Settings) -> CIImage {
         let graded = settings.grade.apply(to: settings.look.apply(to: image, intensity: settings.intensity))
         guard settings.peaking else { return graded }
         // Edge magnitude becomes the alpha of a solid red layer.

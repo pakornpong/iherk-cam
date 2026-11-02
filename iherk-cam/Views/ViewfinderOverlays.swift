@@ -4,10 +4,18 @@ struct GuideOverlay: View {
     let guide: CompositionGuide
     let flipH: Bool
     let flipV: Bool
+    /// Same angle as the UI glyphs (multiple of 90°): the UI is portrait-locked, so the guide is
+    /// drawn in the frame as the phone is actually held and rotated back onto the screen.
+    var rotation: Double = 0
 
     var body: some View {
         Canvas { context, size in
-            let path = guide.path(in: CGRect(origin: .zero, size: size), flipH: flipH, flipV: flipV)
+            let quarterTurn = Int((rotation / 90).rounded()).isMultiple(of: 2) == false
+            let frame = quarterTurn ? CGSize(width: size.height, height: size.width) : size
+            context.translateBy(x: size.width / 2, y: size.height / 2)
+            context.rotate(by: .degrees(rotation))
+            let rect = CGRect(x: -frame.width / 2, y: -frame.height / 2, width: frame.width, height: frame.height)
+            let path = guide.path(in: rect, flipH: flipH, flipV: flipV)
             context.stroke(path, with: .color(.black.opacity(0.35)), lineWidth: 2)
             context.stroke(path, with: .color(.white.opacity(0.85)), lineWidth: 0.8)
         }
@@ -47,11 +55,23 @@ struct HistogramView: View {
     }
 }
 
-/// Horizon level: a split line that rotates with the phone and turns yellow when level.
+/// Horizon level: a split line that stays parallel to the real horizon and turns yellow when level.
+/// The whole indicator follows the UI rotation (so the degree label reads upright); the line then
+/// tilts by the remaining roll relative to that orientation.
 struct LevelIndicator: View {
     let deviation: Double
+    let roll: Double
+    let uiRotation: Double
 
     private var isLevel: Bool { abs(deviation) < 1 }
+
+    /// Line angle inside the rotated indicator, normalised to −180...180.
+    private var tilt: Double {
+        var t = -(roll + uiRotation)
+        t = t.truncatingRemainder(dividingBy: 360)
+        if t > 180 { t -= 360 } else if t < -180 { t += 360 }
+        return t
+    }
 
     var body: some View {
         let color: Color = isLevel ? .yellow : .white
@@ -61,7 +81,8 @@ struct LevelIndicator: View {
             Capsule().frame(width: 44, height: 1.5)
         }
         .foregroundStyle(color)
-        .rotationEffect(.degrees(isLevel ? 0 : -deviation))
+        .rotationEffect(.degrees(isLevel ? 0 : tilt))
+        .animation(.easeOut(duration: 0.1), value: tilt)
         .overlay(alignment: .top) {
             Text(String(format: "%.0f°", abs(deviation)))
                 .font(.caption2.monospacedDigit())
@@ -69,8 +90,8 @@ struct LevelIndicator: View {
                 .offset(y: 14)
                 .opacity(isLevel ? 0 : 1)
         }
+        .rotationEffect(.degrees(uiRotation))
         .shadow(color: .black.opacity(0.5), radius: 1)
-        .animation(.easeOut(duration: 0.1), value: deviation)
         .sensoryFeedback(.selection, trigger: isLevel) { _, new in new }
         .allowsHitTesting(false)
     }

@@ -99,6 +99,7 @@ enum ManualParam: String, CaseIterable, Identifiable {
     @ObservationIgnored private let service = CameraService()
     @ObservationIgnored private var started = false
     @ObservationIgnored let retroBar = RetroBar()
+    @ObservationIgnored let tether = TetherClient()
     @ObservationIgnored private var lastBarShutter = Date.distantPast
     @ObservationIgnored private var hudTask: Task<Void, Never>?
 
@@ -115,6 +116,7 @@ enum ManualParam: String, CaseIterable, Identifiable {
     func start() async {
         guard !started else { return }
         started = true
+        connectLiveView()
 
         authorization = AVCaptureDevice.authorizationStatus(for: .video)
         if authorization == .notDetermined {
@@ -152,7 +154,32 @@ enum ManualParam: String, CaseIterable, Identifiable {
         retroBar.start()
     }
 
+    /// Wires the Mac Live window to the viewfinder and lets the Mac press the shutter.
+    private func connectLiveView() {
+        let renderer = renderer
+        tether.live.snapshot = { [weak self] in
+            guard let self, let (frame, settings) = renderer.currentFrame() else { return nil }
+            return LiveSnapshot(image: frame, settings: settings, rotation: self.motion.uiRotation,
+                                aspect: self.aspect, info: self.liveInfo)
+        }
+        tether.live.onShutter = { [weak self] in self?.shutterPressed() }
+    }
+
+    private var liveInfo: String {
+        let shutter = manual.shutter ?? readout.shutter
+        let speed = shutter >= 1 ? String(format: "%.1fs", shutter) : "1/\(Int((1 / shutter).rounded()))"
+        var parts = [speed, "ISO \(Int(manual.iso ?? readout.iso))"]
+        if manual.bias != 0 { parts.append(String(format: "EV %+.1f", manual.bias)) }
+        parts.append(String(format: "%.1f×", zoom))
+        parts.append(aspect.title)
+        if look != .natural { parts.append(look.title) }
+        if raw { parts.append("RAW") }
+        if timerSeconds > 0 { parts.append("⏱\(timerSeconds)s") }
+        return parts.joined(separator: "  ·  ")
+    }
+
     func resume() {
+        tether.resume()
         guard started, authorization == .authorized else { return }
         service.start(autoLens: autoLens)
         motion.start()
@@ -506,16 +533,30 @@ enum ManualParam: String, CaseIterable, Identifiable {
                 guard let self else { return }
                 do {
                     let photo = try result.get()
-                    let thumb = try await Task.detached {
+                    let saved = try await Task.detached {
                         try await PhotoSaver.save(photo, look: look, intensity: intensity, grade: grade, aspect: aspect, portrait: portrait)
                     }.value
-                    withAnimation(.spring) { self.thumbnail = thumb }
+                    withAnimation(.spring) { self.thumbnail = saved.thumbnail }
+                    self.sendToMac(saved)
                 } catch {
                     self.message = error.localizedDescription
                 }
                 self.isCapturing = false
             }
         }
+    }
+
+    private func sendToMac(_ saved: SavedPhoto) {
+        guard tether.enabled else { return }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyyMMdd_HHmmss_SSS"
+        let base = "IHERK_" + formatter.string(from: .now)
+        var files = [TetherFile(name: "\(base).\(saved.fileExtension)", data: saved.data)]
+        if tether.includeRAW, let raw = saved.rawData {
+            files.append(TetherFile(name: "\(base).dng", data: raw))
+        }
+        tether.send(files)
     }
 
     func openPhotos() {

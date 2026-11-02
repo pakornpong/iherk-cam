@@ -1,5 +1,5 @@
 # Claude Session afb24e5c-6a19-47c7-beb2-df0478ab6d04
-Date: Mon Oct 26 13:54:44 +07 2026
+Date: Mon Oct 26 14:02:06 +07 2026
 
 ## Final Commands
 
@@ -123,6 +123,19 @@ s=s.replace(old2,"""            .applyingFilter("CIColorClamp")
             .applyingFilter("CIMorphologyMaximum", parameters: [kCIInputRadiusKey: 2])
         return mask""")
 xcodebuild -project iherk-cam.xcodeproj -scheme iherk-cam -destination 'platform=iOS Simulator,id=ACBAD5D3-F8AC-47CD-914C-01DC9ED120B5' -derivedDataPath /private/tmp/claude-501/-Users-dev3-Documents-IHERK-iherk-cam/afb24e5c-6a19-47c7-beb2-df0478ab6d04/scratchpad/dd build 2>&1 | grep -E "error:|BUILD" | sort -u
+git add -A && git status --short && git commit -q -F - <<'EOF'
+Build iHerk Cam: composition guides + pro camera controls
+Combine Aurea Cam-style composition overlays (thirds, phi grid, golden
+spiral/triangle, dynamic symmetry, diagonals, center, grid, horizon level)
+with FotorGear-style shooting tools: manual EV/shutter/ISO/focus/WB,
+live LUT looks, RAW+processed capture, focus peaking, RGB histogram,
+aspect ratios, timer, flash and lens switching.
+The target is now iOS-only, portrait-locked, iOS 26.0+, with camera and
+photo-library usage strings. A synthetic demo feed stands in for the
+camera in the Simulator.
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+git log --oneline -2 && git status --short
+xcrun simctl shutdown ACBAD5D3-F8AC-47CD-914C-01DC9ED120B5 && xcrun simctl list devices booted | grep -c Booted || true
 ```
 
 
@@ -229,3 +242,31 @@ The main files are in [iherk-cam/Camera](iherk-cam/Camera), [iherk-cam/Looks](ih
 Sources:
 - [FotorGear – App Store](https://apps.apple.com/app/id1459953293)
 - [Aurea Cam – chrome-stats](https://chrome-stats.com/d/id6756518412)
+
+## USER
+
+Commit the working tree changes with a sensible message.
+
+## ASSISTANT
+
+I committed everything in the working tree to `main` as `f4c0f00` — "Build iHerk Cam: composition guides + pro camera controls". The message body summarises the guides, the camera controls, the project changes (iOS only, portrait only, iOS 26 minimum, permission strings) and the demo feed for the Simulator. Nothing has been pushed.
+
+The commit also includes two files I didn't change on purpose:
+- **`xcschememanagement.plist`:** a per-user Xcode file that was already modified before this session started.
+- **`.claude/session-afb24e5c-….md`:** a session log, about 15 KB, that one of your hooks wrote into the project. It lists the commands I ran this session.
+
+## USER
+
+Keep the session log in the commit.
+
+## ASSISTANT
+
+Okay, the session log stays in commit `f4c0f00`. I haven't changed anything, and nothing has been pushed.
+
+## USER
+
+ปืดemu
+
+## ASSISTANT
+
+ปิด simulator แล้ว — iPhone 17 Pro ถูก shutdown และปิดแผงที่แสดงภาพแล้ว ตอนนี้ไม่มี simulator ตัวไหนเปิดอยู่

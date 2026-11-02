@@ -3,12 +3,20 @@ import ImageIO
 import Photos
 import UIKit
 
+nonisolated struct SavedPhoto: @unchecked Sendable {
+    var thumbnail: UIImage?
+    /// Encoded, graded photo as written to the library.
+    var data: Data
+    var fileExtension: String
+    var rawData: Data?
+}
+
 nonisolated enum PhotoSaver {
     private static let context = CIContext()
 
     /// Crops and grades the captured image, saves it (with the DNG alongside when shot in RAW),
-    /// and returns a small thumbnail.
-    static func save(_ photo: CapturedPhoto, look: Look, intensity: Double, grade: ColorGrade, aspect: AspectRatio, portrait: Bool) async throws -> UIImage? {
+    /// and returns the encoded files plus a small thumbnail.
+    static func save(_ photo: CapturedPhoto, look: Look, intensity: Double, grade: ColorGrade, aspect: AspectRatio, portrait: Bool) async throws -> SavedPhoto {
         let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
         guard status == .authorized || status == .limited else { throw SaveError.notAuthorized }
 
@@ -23,8 +31,12 @@ nonisolated enum PhotoSaver {
         image = image.settingProperties(properties)
 
         let colorSpace = CGColorSpace(name: CGColorSpace.displayP3) ?? CGColorSpaceCreateDeviceRGB()
-        guard let data = context.heifRepresentation(of: image, format: .RGBA8, colorSpace: colorSpace, options: [:])
-            ?? context.jpegRepresentation(of: image, colorSpace: colorSpace, options: [:]) else {
+        let data: Data, fileExtension: String
+        if let heif = context.heifRepresentation(of: image, format: .RGBA8, colorSpace: colorSpace, options: [:]) {
+            (data, fileExtension) = (heif, "heic")
+        } else if let jpeg = context.jpegRepresentation(of: image, colorSpace: colorSpace, options: [:]) {
+            (data, fileExtension) = (jpeg, "jpg")
+        } else {
             throw SaveError.encodingFailed
         }
 
@@ -38,7 +50,8 @@ nonisolated enum PhotoSaver {
 
         let thumbScale = 240 / max(image.extent.width, image.extent.height)
         let thumb = image.transformed(by: CGAffineTransform(scaleX: thumbScale, y: thumbScale))
-        return context.createCGImage(thumb, from: thumb.extent).map { UIImage(cgImage: $0) }
+        let thumbnail = context.createCGImage(thumb, from: thumb.extent).map { UIImage(cgImage: $0) }
+        return SavedPhoto(thumbnail: thumbnail, data: data, fileExtension: fileExtension, rawData: photo.rawData)
     }
 
     enum SaveError: LocalizedError {

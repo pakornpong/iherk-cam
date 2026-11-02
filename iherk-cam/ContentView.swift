@@ -8,6 +8,7 @@ struct ContentView: View {
     @Environment(\.scenePhase) private var scenePhase
     @FocusState private var remoteFocus: Bool
     @State private var showRetroBar = false
+    @State private var showTether = false
     @State private var barFocusVisible = false
 
     var body: some View {
@@ -51,6 +52,7 @@ struct ContentView: View {
             }
         }
         .sheet(isPresented: $showRetroBar) { RetroBarSettings(bar: model.retroBar) }
+        .sheet(isPresented: $showTether) { TetherSettings(tether: model.tether) }
         .alert("iHerk Cam", isPresented: Binding(get: { model.message != nil }, set: { if !$0 { model.message = nil } })) {
             Button("OK", role: .cancel) {}
         } message: {
@@ -95,6 +97,7 @@ struct ContentView: View {
             barButton("scope", active: model.peaking) { model.peaking.toggle() }
             barButton("chart.bar.xaxis", active: model.showHistogram) { model.showHistogram.toggle() }
             barButton("camera.badge.ellipsis", active: model.retroBar.state == .connected) { showRetroBar = true }
+            barButton("laptopcomputer", active: model.tether.isConnected) { showTether = true }
         }
         .frame(height: 44)
         .padding(.horizontal, 8)
@@ -139,10 +142,10 @@ struct ContentView: View {
                     CameraPreview(renderer: model.renderer)
                 }
 
-                GuideOverlay(guide: model.guide, flipH: model.spiralFlipH, flipV: model.spiralFlipV)
+                GuideOverlay(guide: model.guide, flipH: model.spiralFlipH, flipV: model.spiralFlipV, rotation: model.motion.uiRotation)
 
                 if model.showLevel {
-                    LevelIndicator(deviation: model.motion.deviation)
+                    LevelIndicator(deviation: model.motion.deviation, roll: model.motion.roll, uiRotation: model.motion.uiRotation)
                 }
 
                 if let focusPoint {
@@ -185,6 +188,7 @@ struct ContentView: View {
                     if model.isDemo { badge("DEMO", color: .orange) }
                     if model.look != .natural { badge(model.look.title.uppercased(), color: .yellow) }
                     if model.raw { badge("RAW", color: .yellow) }
+                    if model.tether.live.isStreaming { badge("● LIVE ON MAC", color: .red) }
                 }
                 .padding(8)
             }

@@ -7,6 +7,8 @@ import Observation
 @Observable final class MotionMonitor {
     /// Degrees away from level (−45...45).
     private(set) var deviation: Double = 0
+    /// Phone roll from portrait-upright, in degrees (−180...180).
+    private(set) var roll: Double = 0
     /// Rotation of the UI glyphs so they stay upright when the phone is turned.
     private(set) var uiRotation: Double = 0
     private(set) var isAvailable = false
@@ -24,6 +26,7 @@ import Observation
             let roll = atan2(gravity.x, -gravity.y) * 180 / .pi
             let snapped = (roll / 90).rounded() * 90
             deviation = roll - snapped
+            self.roll = roll
             if abs(roll - (-uiRotation)) > 55 || uiRotation == 0 && abs(roll) > 55 {
                 uiRotation = -snapped
             }

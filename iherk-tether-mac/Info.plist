@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleName</key><string>iHerk Tether</string>
+	<key>CFBundleDisplayName</key><string>iHerk Tether</string>
+	<key>CFBundleIdentifier</key><string>com.pakornpongsuknak.iherktether</string>
+	<key>CFBundleExecutable</key><string>iHerkTether</string>
+	<key>CFBundlePackageType</key><string>APPL</string>
+	<key>CFBundleShortVersionString</key><string>1.0</string>
+	<key>CFBundleVersion</key><string>1</string>
+	<key>CFBundleIconFile</key><string>AppIcon</string>
+	<key>LSMinimumSystemVersion</key><string>15.0</string>
+	<key>LSApplicationCategoryType</key><string>public.app-category.photography</string>
+	<key>NSHighResolutionCapable</key><true/>
+	<key>NSPrincipalClass</key><string>NSApplication</string>
+	<key>NSLocalNetworkUsageDescription</key><string>iHerk Tether รับรูปที่ถ่ายจาก iHerk Cam บน iPhone ผ่านเครือข่าย</string>
+	<key>NSBonjourServices</key>
+	<array><string>_iherktether._tcp</string></array>
+</dict>
+</plist>
