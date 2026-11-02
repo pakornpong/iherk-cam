@@ -25,6 +25,8 @@ struct ContentView: View {
         .task { await model.start() }
         // Keep the screen awake while the camera is in front, like the system Camera app.
         .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
+        // An iPad switching to receiver mode: release the camera.
+        .onDisappear { model.suspend() }
         // Hardware shutter: volume buttons, Camera Control, AirPods, and Bluetooth
         // shutter remotes / grips (e.g. Fotorgear Retro Bar) that send volume keys.
         .onCameraCaptureEvent { event in

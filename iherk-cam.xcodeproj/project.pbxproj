@@ -262,7 +262,7 @@
 				INFOPLIST_KEY_CFBundleDisplayName = "iHerk Cam";
 				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "iHerk Cam เชื่อมต่อ Retro Bar เพื่อใช้ปุ่มชัตเตอร์และวงล้อควบคุมกล้อง";
 				INFOPLIST_KEY_NSCameraUsageDescription = "iHerk Cam ใช้กล้องเพื่อถ่ายภาพ";
-				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "iHerk Cam ส่งรูปที่ถ่ายไปยัง Mac (Tether) ผ่านเครือข่ายในบ้าน";
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "iHerk Cam ส่งรูปที่ถ่ายไปยัง Mac หรือ iPad (Tether) และรับรูปบน iPad ผ่านเครือข่ายในบ้าน";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "iHerk Cam บันทึกภาพที่ถ่ายลงในคลังรูปภาพ";
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]" = YES;
@@ -309,7 +309,7 @@
 				INFOPLIST_KEY_CFBundleDisplayName = "iHerk Cam";
 				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "iHerk Cam เชื่อมต่อ Retro Bar เพื่อใช้ปุ่มชัตเตอร์และวงล้อควบคุมกล้อง";
 				INFOPLIST_KEY_NSCameraUsageDescription = "iHerk Cam ใช้กล้องเพื่อถ่ายภาพ";
-				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "iHerk Cam ส่งรูปที่ถ่ายไปยัง Mac (Tether) ผ่านเครือข่ายในบ้าน";
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "iHerk Cam ส่งรูปที่ถ่ายไปยัง Mac หรือ iPad (Tether) และรับรูปบน iPad ผ่านเครือข่ายในบ้าน";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "iHerk Cam บันทึกภาพที่ถ่ายลงในคลังรูปภาพ";
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]" = YES;

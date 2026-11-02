@@ -5,7 +5,7 @@ import os
 
 nonisolated private let log = Logger(subsystem: "com.pakornpongsuknak.iherkcam", category: "tether")
 
-/// Bonjour service the Mac receiver (iHerk Tether.app) advertises.
+/// Bonjour service the receivers advertise: the Mac app (iHerk Tether.app) and iPads in receiver mode.
 nonisolated let tetherServiceType = "_iherktether._tcp"
 /// Port the phone listens on (loopback only) in USB mode; the Mac reaches it through usbmuxd.
 nonisolated let tetherUSBPort: UInt16 = 7150
@@ -26,9 +26,10 @@ enum TetherTransport: String, CaseIterable, Identifiable {
     }
 }
 
-/// Sends every photo to a Mac running iHerk Tether.
+/// Sends every photo to a Mac running iHerk Tether, or (Wi‑Fi only) an iPad in receiver mode.
 ///
-/// - Wi‑Fi: finds the Mac with Bonjour (same network or peer-to-peer AWDL) and connects to it.
+/// - Wi‑Fi: finds receivers with Bonjour (same network or peer-to-peer AWDL) and connects to the
+///   chosen one, or the first by name when none is chosen.
 /// - USB: listens on 127.0.0.1:7150; the Mac app connects through usbmuxd over the cable
 ///   (the same channel Xcode uses), so no network is involved.
 ///
@@ -56,6 +57,17 @@ enum TetherTransport: String, CaseIterable, Identifiable {
     var includeRAW: Bool = UserDefaults.standard.object(forKey: "tetherRAW") as? Bool ?? true {
         didSet { UserDefaults.standard.set(includeRAW, forKey: "tetherRAW") }
     }
+
+    /// Wi‑Fi receiver to send to, by Bonjour name; nil = the first one found.
+    var preferredReceiver: String? = UserDefaults.standard.string(forKey: "tetherReceiver") {
+        didSet {
+            guard preferredReceiver != oldValue else { return }
+            UserDefaults.standard.set(preferredReceiver, forKey: "tetherReceiver")
+            if enabled, transport == .wifi { restart() }
+        }
+    }
+    /// Receivers currently visible over Wi‑Fi.
+    private(set) var receivers: [String] = []
 
     private(set) var status: Status = .off
     private(set) var sentCount = 0
@@ -103,6 +115,7 @@ enum TetherTransport: String, CaseIterable, Identifiable {
     // MARK: - Lifecycle
 
     private func tearDown() {
+        receivers = []
         retryTask?.cancel()
         ackTimeout?.cancel()
         watchdog?.cancel()
@@ -198,9 +211,12 @@ enum TetherTransport: String, CaseIterable, Identifiable {
     }
 
     private func found(_ results: Set<NWBrowser.Result>) {
-        log.info("found \(results.count) Mac(s)")
+        log.info("found \(results.count) receiver(s)")
+        let sorted = results.sorted { Self.name(of: $0.endpoint) < Self.name(of: $1.endpoint) }
+        receivers = sorted.map { Self.name(of: $0.endpoint) }
         guard connection == nil else { return }
-        guard let result = results.sorted(by: { Self.name(of: $0.endpoint) < Self.name(of: $1.endpoint) }).first else {
+        let pick = preferredReceiver.map { name in sorted.first { Self.name(of: $0.endpoint) == name } } ?? sorted.first
+        guard let result = pick else {
             status = .searching
             return
         }
