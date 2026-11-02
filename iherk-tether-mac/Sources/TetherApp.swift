@@ -35,6 +35,7 @@ struct TetherApp: App {
                 .frame(minWidth: 720, minHeight: 520)
         }
         .defaultSize(width: 1200, height: 860)
+        .defaultLaunchBehavior(.presented)
         .windowToolbarStyle(.unified(showsTitle: true))
         .commands {
             CommandGroup(replacing: .newItem) {}
@@ -44,6 +45,7 @@ struct TetherApp: App {
         Window("Live", id: "live") {
             LiveWindow(live: live)
                 .frame(minWidth: 480, minHeight: 420)
+                .modifier(ReopenPreviewOnNewShot(library: library))
         }
         .defaultSize(width: 900, height: 900)
         .defaultLaunchBehavior(.presented)
@@ -58,6 +60,18 @@ struct WindowCommands: Commands {
             Button("Preview") { openWindow(id: "main") }.keyboardShortcut("1")
             Button("Live") { openWindow(id: "live") }.keyboardShortcut("2")
             Divider()
+        }
+    }
+}
+
+/// When a photo arrives while the Preview window is closed, open it again so the shot shows up.
+struct ReopenPreviewOnNewShot: ViewModifier {
+    let library: PhotoLibrary
+    @Environment(\.openWindow) private var openWindow
+
+    func body(content: Content) -> some View {
+        content.onChange(of: library.newestID) { _, id in
+            if id != nil, !library.isPreviewOpen { openWindow(id: "main") }
         }
     }
 }
@@ -89,7 +103,11 @@ struct ContentView: View {
         .focusable()
         .focusEffectDisabled()
         .focused($focused)
-        .onAppear { focused = true }
+        .onAppear {
+            focused = true
+            library.isPreviewOpen = true
+        }
+        .onDisappear { library.isPreviewOpen = false }
         .onKeyPress(.leftArrow) { library.move(-1); return .handled }
         .onKeyPress(.rightArrow) { library.move(1); return .handled }
         .onKeyPress(.space) { zoomed.toggle(); return .handled }

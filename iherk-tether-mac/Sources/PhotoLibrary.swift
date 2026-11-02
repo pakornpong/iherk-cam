@@ -18,6 +18,8 @@ struct Shot: Identifiable, Equatable {
     private(set) var shots: [Shot] = []   // oldest first
     var selection: Shot.ID?
     private(set) var newestID: Shot.ID?
+    /// Set by the Preview window so a new shot can reopen it after it was closed.
+    @ObservationIgnored var isPreviewOpen = false
 
     var folder: URL {
         didSet {
