@@ -1,5 +1,5 @@
 # Claude Session afb24e5c-6a19-47c7-beb2-df0478ab6d04
-Date: Mon Nov  2 13:51:00 +07 2026
+Date: Tue Nov  3 09:41:28 +07 2026
 
 ## Final Commands
 
@@ -348,6 +348,15 @@ struct StatusMenu: View {
 screencapture -x -R 0,0,3000,40 /private/tmp/claude-501/-Users-dev3-Documents-IHERK-iherk-cam/afb24e5c-6a19-47c7-beb2-df0478ab6d04/scratchpad/menubar.png && sips -g pixelWidth /private/tmp/claude-501/-Users-dev3-Documents-IHERK-iherk-cam/afb24e5c-6a19-47c7-beb2-df0478ab6d04/scratchpad/menubar.png
 open "/Applications/iHerk Tether.app"; sleep 2; pgrep -lf "Applications/iHerk Tether"
 xcrun simctl shutdown all; osascript -e 'quit app "Simulator"'; xcrun simctl list devices booted | grep -c Booted
+git status --short && git diff --stat && git remote -v && git log --oneline -3
+git add iherk-cam-Info.plist iherk-cam.xcodeproj/project.pbxproj iherk-cam/ContentView.swift iherk-cam/MyApp.swift iherk-cam/Tether iherk-cam/Views/TetherSettings.swift iherk-cam/Views/ReceiverView.swift && git commit -q -F - <<'EOF'
+Add iPad receive-only tether over Wi-Fi
+An iPad can switch to receiver mode and show photos sent from the iPhone
+over Bonjour, saving them to Photos and the app's Files folder. The iPhone
+gets a "send to" picker when several receivers (Mac / iPad) are found.
+git add iherk-tether-mac/Sources/TetherApp.swift .claude/session-afb24e5c-6a19-47c7-beb2-df0478ab6d04.md && git commit -q -F - <<'EOF'
+Tether Mac: add menu bar item to reopen Preview and Live
+git push -u origin feature/retro-bar 2>&1 | tail -3; git log --oneline -3; git status --short
 ```
 
 
@@ -830,3 +839,34 @@ osascript -e 'quit app "iHerk Tether"'; sleep 1; open "/Applications/iHerk Tethe
 ## ASSISTANT
 
 ปิด Simulator แล้วครับ ปิดทุกเครื่องจำลองรวมถึง iPad Pro และปิดแอป Simulator ด้วย เช็กแล้วไม่เหลือเครื่องที่เปิดอยู่
+
+## USER
+
+commit and push
+
+## ASSISTANT
+
+Commit แล้ว push ขึ้น `feature/retro-bar` ใน `pakornpong/iherk-cam` เรียบร้อยครับ แยกเป็น 2 commit:
+
+- `cdf7ace` Add iPad receive-only tether over Wi‑Fi: ให้ iPad ใช้เป็นเครื่องรับรูป และเพิ่มตัวเลือก "ส่งไปที่" บน iPhone
+- `9e426e6` Tether Mac: add menu bar item to reopen Preview and Live: เพิ่มเมนูบาร์ของแอป Mac และใส่ session log ไว้ใน commit นี้ด้วย
+
+ตอนนี้ไม่มีไฟล์ค้างที่ยังไม่ได้ commit และยังไม่ได้เปิด PR
+
+## USER
+
+ipad backgroud can use
+
+## ASSISTANT
+
+ใช้เบื้องหลังไม่ได้ครับ ถ้าสลับไปแอปอื่นจนหน้า iHerk Cam หายไปจากจอ หรือจอดับ ตัวรับรูปจะหยุด ระหว่างนั้น iPhone จะหา iPad ไม่เจอ และส่งรูปไม่ได้
+
+**ทำไมถึงไม่ได้**
+iPadOS จะพักแอปที่ไม่อยู่บนจอภายในไม่กี่วินาที ระบบไม่มีโหมดเบื้องหลังแบบไหนให้แอปเปิดรอรับรูปทาง Wi‑Fi ไปเรื่อยๆ ต่างจาก Mac ที่ปล่อยแอปทำงานค้างไว้ได้ ในโค้ดผมจึงตั้งให้ตัวรับหยุดตอนแอปเข้าเบื้องหลัง แล้วเปิดใหม่ทันทีที่กลับมาหน้าแอป
+
+**วิธีใช้ iPad ทำอย่างอื่นไปด้วยระหว่างรอรับรูป**
+- **เปิดเป็นหน้าต่างคู่กับแอปอื่น** (Split View, Slide Over หรือหน้าต่างแบบ iPadOS 26) ตราบใดที่ยังเห็นหน้า iHerk Cam บนจอ ตัวรับก็ยังทำงาน วิธีนี้เหมาะที่สุด
+- **เปิดแอปค้างไว้เต็มจอ** หน้ารับรูปจะไม่ปล่อยให้จอดับเองอยู่แล้ว และถ้ากลัวเผลอกดออก ใช้ Guided Access (Settings › Accessibility) ล็อกไว้ที่แอปได้
+
+**วิธีแบบ hack**
+แอปบางตัวเปิดเสียงเงียบค้างไว้เพื่อให้ระบบไม่พักแอป วิธีนี้ใช้ได้ถ้าติดตั้งใช้เองผ่าน Xcode แต่ Apple ไม่ให้ขึ้น App Store และกินแบตมากกว่า ผมไม่แนะนำ แต่ถ้าต้องการจริงทำให้ได้ครับ
